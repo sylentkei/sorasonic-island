@@ -1,0 +1,7 @@
+PySide6>=6.8
+paho-mqtt>=2.0
+winrt-Windows.Media.Control
+winrt-Windows.Foundation
+winrt-Windows.Foundation.Collections
+winrt-Windows.Storage.Streams
+pyinstaller>=6.0

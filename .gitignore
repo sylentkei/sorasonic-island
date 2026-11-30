@@ -1,0 +1,13 @@
+# Python / Build
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+installer/version.txt
+
+# persönliche Daten – niemals hochladen
+config.json
+*.kaputt.json
+*.log
