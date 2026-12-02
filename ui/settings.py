@@ -5,12 +5,10 @@ import os
 import subprocess
 import threading
 
-from PySide6.QtCore import QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
-from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QFrame,
-                               QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit, QPushButton,
-                               QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QGuiApplication, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QFrame, QHBoxLayout,
+                               QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from core import __version__, bambu_net, claude_hooks, paths
 from . import winutil
@@ -46,6 +44,44 @@ QScrollBar:vertical { background: #06060b; width: 8px; }
 QScrollBar::handle:vertical { background: #263055; min-height: 30px; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; }
 """
+
+
+class GlitchLogo(QLabel):
+    """Sorasonic-Logo; beim Drüberfahren flackert kurz die Glitch-Version auf."""
+
+    SEQUENCE = ((True, 70), (False, 50), (True, 40), (False, 60), (True, 260), (False, 0))
+
+    def __init__(self, clean: QPixmap, glitch: QPixmap) -> None:
+        super().__init__()
+        self.clean, self.glitch = clean, glitch
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setPixmap(clean)
+        self.setMinimumHeight(max(clean.deviceIndependentSize().height(),
+                                  glitch.deviceIndependentSize().height()) + 6)
+        self._running = False
+
+    def enterEvent(self, e) -> None:
+        if not self._running and not self.glitch.isNull():
+            self._running = True
+            self._step(0)
+        super().enterEvent(e)
+
+    def _step(self, i: int) -> None:
+        if i >= len(self.SEQUENCE):
+            self._running = False
+            return
+        glitchy, ms = self.SEQUENCE[i]
+        self.setPixmap(self.glitch if glitchy else self.clean)
+        QTimer.singleShot(ms, lambda: self._step(i + 1))
+
+
+def _logo_pixmap(name: str, width: int, dpr: float) -> QPixmap:
+    pm = QPixmap(str(paths.APP_DIR / "assets" / name))
+    if pm.isNull():
+        return pm
+    pm = pm.scaledToWidth(int(width * dpr), Qt.TransformationMode.SmoothTransformation)
+    pm.setDevicePixelRatio(dpr)
+    return pm
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -223,30 +259,11 @@ class SettingsDialog(QDialog):
         line.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 transparent,"
                            " stop:0.5 #ff2a6d, stop:1 transparent);")
         v.addWidget(line)
-        svg = paths.APP_DIR / "assets" / "sorasonic.svg"
-        renderer = QSvgRenderer(str(svg))
-        if renderer.isValid():
-            w = 210
-            size = renderer.defaultSize()
-            h = int(w * size.height() / max(1, size.width()))
-            dpr = self.devicePixelRatioF() or 1.0
-            pm = QPixmap(int(w * dpr), int(h * dpr))
-            pm.setDevicePixelRatio(dpr)
-            pm.fill(Qt.GlobalColor.transparent)
-            p = QPainter(pm)
-            p.setRenderHint(QPainter.RenderHint.Antialiasing)
-            renderer.render(p, QRectF(0, 0, w, h))
-            p.end()
-            logo = QLabel()
-            logo.setPixmap(pm)
-            logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            glow = QGraphicsDropShadowEffect(logo)
-            glow.setBlurRadius(26)
-            glow.setOffset(0, 0)
-            glow.setColor(QColor(5, 217, 232, 200))
-            logo.setGraphicsEffect(glow)
-            v.addSpacing(10)
-            v.addWidget(logo)
+        dpr = self.devicePixelRatioF() or 1.0
+        clean = _logo_pixmap("sorasonic.png", 250, dpr)
+        if not clean.isNull():
+            v.addSpacing(8)
+            v.addWidget(GlitchLogo(clean, _logo_pixmap("sorasonic_glitch.png", 256, dpr)))
         made = QLabel(f"MADE BY SORASONIC  //  ISLAND v{__version__}")
         made.setObjectName("subtitle")
         made.setAlignment(Qt.AlignmentFlag.AlignCenter)

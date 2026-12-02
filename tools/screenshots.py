@@ -155,10 +155,8 @@ for _ in range(10):
 root.grab().save(str(OUT / "settings.png"))
 print("✓ settings")
 
-# Logo auf dunklem Grund (weißes Logo wäre auf hellem GitHub unsichtbar)
-from PySide6.QtSvg import QSvgRenderer  # noqa: E402
-
-svg = QSvgRenderer(str(paths.APP_DIR / "assets" / "sorasonic.svg"))
+# Logo auf dunklem Grund (Neon-Logo wäre auf hellem GitHub schlecht sichtbar)
+src = QImage(str(paths.APP_DIR / "assets" / "sorasonic.png"))
 W, H = 640, 300
 logo = QImage(W, H, QImage.Format.Format_ARGB32)
 logo.fill(QColor(6, 6, 11))
@@ -168,9 +166,10 @@ glow = QRadialGradient(QPointF(W / 2, H / 2), W * 0.45)
 glow.setColorAt(0, QColor(5, 217, 232, 45))
 glow.setColorAt(1, QColor(5, 217, 232, 0))
 p.fillRect(logo.rect(), glow)
-lw = 480
-lh = lw * svg.defaultSize().height() / svg.defaultSize().width()
-svg.render(p, QRectF((W - lw) / 2, (H - lh) / 2, lw, lh))
+p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+lw = 520
+lh = lw * src.height() / src.width()
+p.drawImage(QRectF((W - lw) / 2, (H - lh) / 2 - 6, lw, lh), src)
 p.setPen(QPen(QColor(255, 42, 109), 2))
 p.drawLine(QPointF(W * 0.2, H - 14), QPointF(W * 0.8, H - 14))
 p.end()
