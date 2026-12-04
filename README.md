@@ -13,9 +13,17 @@
 Island ist eine kleine Leiste am oberen Bildschirmrand, die zeigt, was gerade im Hintergrund passiert –
 ohne dass du ein Fenster öffnen musst. Fährt man mit der Maus drüber, klappt sie auf.
 
-| Kompakt | Uhr (nichts los + Hover) | Druck fertig |
-|---|---|---|
-| ![kompakt](docs/compact.png) | ![uhr](docs/clock.png) | ![fertig](docs/done.png) |
+Laufen mehrere Dinge gleichzeitig, wird die Leiste breiter und zeigt sie nebeneinander –
+mehrere Claude-Sitzungen teilen sich dabei ein Feld („+1“):
+
+![Mehrere Signale nebeneinander](docs/compact.png)
+
+Oben hält Island einen schmalen **schwarzen Streifen** frei, damit maximierte Fenster und Browser-Tabs
+nicht darunter verschwinden (abschaltbar in den Einstellungen: „Oben Platz freihalten“).
+
+| Uhr (nichts los + Hover) | Druck fertig |
+|---|---|
+| ![uhr](docs/clock.png) | ![fertig](docs/done.png) |
 
 Wichtige Meldungen klappen das Island von selbst auf – mit Glitch-Effekt:
 
