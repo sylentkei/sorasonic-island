@@ -12,6 +12,8 @@ DEFAULTS: dict[str, Any] = {
     "mono_font": "Consolas",
     "idle_mode": "line",          # "line" = kleiner Leuchtstrich, "hide" = ganz weg
     "hide_in_fullscreen": True,
+    "reserve_space": True,        # oben Platz freihalten, damit Fenster/Browser-Tabs nicht verdeckt werden
+    "strip_color": "#000000",     # Farbe des freigehaltenen Streifens
     "auto_expand_seconds": 5,
     "plugins": {},
 }

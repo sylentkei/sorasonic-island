@@ -52,9 +52,31 @@ def ping_running(port: int) -> bool:
         return False
 
 
+def quit_running(port: int = 7777) -> int:
+    """Laufendes Island sauber beenden (gibt auch den reservierten Bildschirmstreifen frei)."""
+    import socket
+    import time
+    import urllib.request
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/ui/quit", data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=1).read()
+    except Exception:
+        return 0
+    for _ in range(50):   # bis zu 5 s warten, bis der Port frei ist
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) != 0:
+                return 0
+        time.sleep(0.1)
+    return 1
+
+
 def main() -> int:
     if "--uninstall" in sys.argv:
+        quit_running()
         return uninstall_cleanup()
+    if "--quit" in sys.argv:
+        return quit_running()
 
     first_run = paths.ensure_dirs()
     setup_logging()
@@ -123,6 +145,7 @@ def main() -> int:
         app.quit()
 
     server.ui_handlers["settings"] = open_settings
+    server.ui_handlers["quit"] = app.quit
     tray = Tray(app, config, plugins, win, hub, restart, open_settings)  # noqa: F841
 
     if first_run:
@@ -131,6 +154,7 @@ def main() -> int:
         from demo import run_demo
         QTimer.singleShot(600, lambda: run_demo(hub, win))
 
+    app.aboutToQuit.connect(win.release_reserve)
     app.aboutToQuit.connect(plugins.stop_all)
     app.aboutToQuit.connect(server.stop)
     return app.exec()

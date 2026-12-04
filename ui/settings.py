@@ -232,8 +232,16 @@ class SettingsDialog(QDialog):
         self.autostart.setChecked(winutil.autostart_enabled())
         self.fullscreen = QCheckBox("Bei Vollbild (Spiele, Videos) ausblenden")
         self.fullscreen.setChecked(bool(self.config.get("hide_in_fullscreen", True)))
+        self.reserve = QCheckBox("Oben Platz freihalten")
+        self.reserve.setChecked(bool(self.config.get("reserve_space", True)))
         lay.addWidget(self.autostart)
         lay.addWidget(self.fullscreen)
+        lay.addWidget(self.reserve)
+        r_hint = _hint("Maximierte Fenster (z. B. Browser-Tabs) beginnen dann unter dem Island, "
+                       "statt davon verdeckt zu werden – wie bei der Taskleiste. Oben bleibt dafür ein "
+                       "schmaler schwarzer Streifen, und mehrere Signale stehen nebeneinander in der Leiste.")
+        r_hint.setContentsMargins(28, 0, 0, 4)
+        lay.addWidget(r_hint)
         form = QFormLayout()
         self.idle = QComboBox()
         self.idle.addItem("kleiner Leuchtstrich", "line")
@@ -334,6 +342,7 @@ class SettingsDialog(QDialog):
         for name, box in self.plugin_boxes.items():
             plugins.setdefault(name, {})["enabled"] = box.isChecked()
         self.config.data["hide_in_fullscreen"] = self.fullscreen.isChecked()
+        self.config.data["reserve_space"] = self.reserve.isChecked()
         self.config.data["idle_mode"] = self.idle.currentData()
         self.config.data["screen"] = self.screen.currentData()
         self.config.save()

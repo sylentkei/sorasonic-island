@@ -39,6 +39,9 @@ cfg.data["hide_in_fullscreen"] = False
 hub = Hub()
 win = IslandWindow(hub, cfg)
 win._slow.stop()
+# Für die Bilder keinen echten Bildschirmplatz reservieren – der Streifen wird nur ins Bild gemalt
+win.appbar.set = lambda *a, **k: None
+win.strip.show = lambda: None
 FORCE: dict = {}
 
 
@@ -79,13 +82,14 @@ def backdrop(w: int, h: int) -> QImage:
     return img
 
 
-def snap(name: str, height: int = 330, width: int = 1100) -> None:
+def snap(name: str, height: int = 330, width: int = 1280) -> None:
     run(0.05)
     shot = win.grab().toImage()
     dpr = shot.devicePixelRatio()
     bg = backdrop(int(width * dpr), int(height * dpr))
     bg.setDevicePixelRatio(dpr)
     p = QPainter(bg)
+    p.fillRect(QRectF(0, 0, width, win.COMPACT_H + 4), QColor(cfg.get("strip_color", "#000000")))
     p.drawImage(QPointF((width - win.width()) / 2, 0), shot)
     p.end()
     bg.save(str(OUT / f"{name}.png"))
@@ -112,7 +116,7 @@ snap("expanded")
 # Freigabe-Anfrage von Claude (dringend, gelb) + Glitch-Moment
 FORCE.update(hover=False, hover_until=0)
 hub.dismiss("demo:claude")
-hub.push(Activity(id="demo:wait", source="demo", title="Braucht deine Freigabe",
+hub.push(Activity(id="demo:wait", source="claude_code", title="Braucht deine Freigabe",
                   subtitle="Claude needs your permission to use Bash", label="CLAUDE CODE // ISLAND",
                   compact_title="Claude wartet auf dich", compact="!", icon="warn", color=YELLOW, priority=2))
 FORCE["alert_until"] = time.time() + 60
@@ -127,7 +131,7 @@ win.glitch_until = 0
 # Druck fertig
 hub.dismiss("demo:wait")
 hub.dismiss("demo:media")
-hub.push(Activity(id="demo:bambu", source="demo", title="Druck fertig!", subtitle="Benchy_PLA_0.2mm · Bett abkühlen lassen",
+hub.push(Activity(id="demo:bambu", source="demo.bambu", title="Druck fertig!", subtitle="Benchy_PLA_0.2mm · Bett abkühlen lassen",
                   label="A1 MINI", compact_title="A1 mini fertig", compact="100%", icon="check", color=GREEN,
                   progress=1.0))
 FORCE.update(alert_until=0, hover=False)

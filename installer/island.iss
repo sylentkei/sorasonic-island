@@ -59,15 +59,19 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\Island.exe"; Description: "{cm:LaunchNow}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\taskkill.exe"; Parameters: "/f /im Island.exe"; Flags: runhidden; RunOnceId: "KillIsland"
+; erst sauber beenden (gibt den reservierten Bildschirmstreifen frei) und aufräumen, dann zur Sicherheit hart beenden
 Filename: "{app}\Island.exe"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "CleanupIsland"
+Filename: "{sys}\taskkill.exe"; Parameters: "/f /im Island.exe"; Flags: runhidden; RunOnceId: "KillIsland"
 
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;
 begin
-  { laufendes Island vor dem Update beenden }
+  { laufendes Island vor dem Update sauber beenden, notfalls hart }
+  Exec(ExpandConstant('{sys}\curl.exe'), '-s -m 2 -o NUL -X POST -H "Content-Type: application/json" -d {} http://127.0.0.1:7777/ui/quit',
+       '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(1500);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im Island.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Result := '';
 end;

@@ -1,6 +1,7 @@
 """Das Island-Fenster: randlos, transparent, immer oben, mittig am oberen Bildschirmrand."""
 from __future__ import annotations
 
+import dataclasses
 import math
 import random
 import time
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import QWidget
 
 from core.activity import URGENT, Activity
 from . import icons, winutil
+from .strip import StripWindow
 from .fx import (BG_BOTTOM, BG_TOP, CYAN, DIM, PINK, RED, TEXT, ColorSpring, Scrambler, Spring,
                  make_font, with_alpha)
 
@@ -26,7 +28,9 @@ def qcolor(name: str) -> QColor:
 class IslandWindow(QWidget):
     action = Signal(str, str, str)   # act_id, kind ("click"/"action"/"dismiss"), action_id
 
-    WIN_W, WIN_H = 620, 400
+    WIN_W, WIN_H = 1180, 400
+    MAX_SEGS = 4            # so viele Signale passen nebeneinander in die Leiste
+    MULTI_MAX_W = 1080.0
     EAR = 13.0
     CUT = 11.0
     COMPACT_H = 38.0
@@ -95,6 +99,9 @@ class IslandWindow(QWidget):
         self._slow.start(1000)
 
         hub.alert.connect(self._on_alert)
+        self.appbar = winutil.AppBar()
+        self.strip = StripWindow(self.appbar.reposition)
+        self._multi_view: dict[str, Activity] = {}
         self.place()
 
     # ------------------------------------------------------------------ setup
@@ -104,6 +111,43 @@ class IslandWindow(QWidget):
         scr = screens[idx] if 0 <= idx < len(screens) else QGuiApplication.primaryScreen()
         g = scr.geometry()
         self.move(g.x() + (g.width() - self.WIN_W) // 2, g.y())
+        self.apply_reserve()
+
+    @property
+    def reserving(self) -> bool:
+        return bool(self.cfg.get("reserve_space", True))
+
+    def apply_reserve(self) -> None:
+        """Platz oben freihalten (AppBar), damit maximierte Fenster unter dem Island beginnen.
+        Der Streifen wird mit einer schlichten Fläche (Standard schwarz) gefüllt."""
+        if not self.isVisible():
+            return
+        if self.reserving:
+            scr = self.screen() or QGuiApplication.primaryScreen()
+            g = scr.geometry()
+            height = self.COMPACT_H + 4
+            self.strip.set_color(str(self.cfg.get("strip_color", "#000000")))
+            self.strip.setGeometry(g.x(), g.y(), g.width(), int(height))
+            if not self.fs_hidden:
+                self.strip.show()
+            self.appbar.set(int(self.strip.winId()), round(height * scr.devicePixelRatio()))
+            self._stack()
+        else:
+            self.release_reserve()
+
+    def release_reserve(self) -> None:
+        self.appbar.remove()
+        self.strip.hide()
+
+    def _stack(self) -> None:
+        """Streifen oben halten, das Island darüber."""
+        winutil.keep_on_top(int(self.winId()))
+        if self.strip.isVisible():
+            winutil.place_below(int(self.strip.winId()), int(self.winId()))
+
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        QTimer.singleShot(0, self.apply_reserve)
 
     def _on_alert(self, act_id: str) -> None:
         now = time.time()
@@ -117,8 +161,13 @@ class IslandWindow(QWidget):
         hwnd = int(self.winId())
         hide = bool(self.cfg.get("hide_in_fullscreen", True)) and winutil.foreground_is_fullscreen(hwnd)
         self.fs_hidden = hide
+        if self.reserving and self.appbar.active:
+            if hide and self.strip.isVisible():
+                self.strip.hide()
+            elif not hide and not self.strip.isVisible():
+                self.strip.show()
         if not hide:
-            winutil.keep_on_top(hwnd)
+            self._stack()
 
     # ------------------------------------------------------------------ logic
     def _measure_compact(self, a: Activity) -> float:
@@ -127,6 +176,30 @@ class IslandWindow(QWidget):
         if a.compact:
             w += QFontMetricsF(self.f_comp_c).horizontalAdvance(a.compact) + 14
         return max(170.0, min(400.0, w))
+
+    def _seg_width(self, a: Activity) -> float:
+        return max(150.0, min(320.0, self._measure_compact(a) - 4))
+
+    def _multi_rows(self, acts: list[Activity]) -> tuple[list[Activity], list[float]]:
+        """Signale, die nebeneinander in die breite Leiste passen."""
+        # pro Quelle nur ein Segment (z. B. alle Claude-Sitzungen zusammen); das wichtigste Signal
+        # der Quelle steht vorn, die übrigen werden als „+n“ angehängt
+        groups: dict[str, list[Activity]] = {}
+        for a in acts:
+            groups.setdefault(a.source, []).append(a)
+        self._multi_view = {}
+        rows, widths = [], []
+        for members in list(groups.values())[: self.MAX_SEGS]:
+            a = members[0]
+            if len(members) > 1:
+                a = dataclasses.replace(a, compact_title=f"{a.compact_title or a.title} +{len(members) - 1}")
+            self._multi_view[a.id] = a
+            w = self._seg_width(a)
+            if rows and sum(widths) + w > self.MULTI_MAX_W:
+                break
+            rows.append(a)
+            widths.append(w)
+        return rows, widths
 
     def _tick(self) -> None:
         now_p = time.perf_counter()
@@ -154,6 +227,11 @@ class IslandWindow(QWidget):
         elif mode == "clock":
             tw, th = 330.0, self.COMPACT_H
             key = ("clock",)
+        elif mode == "compact" and self.reserving and len(acts) > 1:
+            # Leiste wird breiter: mehrere Signale nebeneinander statt Blase
+            rows, widths = self._multi_rows(acts)
+            tw, th = sum(widths), self.COMPACT_H
+            key = ("m", tuple(a.id for a in rows))
         elif mode == "compact":
             tw, th = self._measure_compact(primary), self.COMPACT_H
             key = ("c", primary.id)
@@ -163,7 +241,7 @@ class IslandWindow(QWidget):
             key = ("e", tuple(a.id for a in rows))
 
         self.sw.target, self.sh.target = tw, th
-        self.sbw.target = self.BUBBLE if (mode == "compact" and len(acts) > 1) else 0.0
+        self.sbw.target = self.BUBBLE if (key[0] == "c" and len(acts) > 1) else 0.0
         self.vis.target = 0.0 if self.fs_hidden else 1.0
         self.accent.set(primary.color if primary and mode != "clock" else CYAN)
         for s in (self.sw, self.sh, self.sbw, self.vis):
@@ -185,7 +263,7 @@ class IslandWindow(QWidget):
             self.slide *= math.exp(-dt * 12.0)
 
         if len(self.cache) > 50:
-            live = {a.id for a in acts} | set(self.content_key[1] if self.content_key[0] == "e" else self.content_key[1:])
+            live = {a.id for a in acts} | set(self.content_key[1] if self.content_key[0] in ("e", "m") else self.content_key[1:])
             self.cache = {k: v for k, v in self.cache.items() if k in live}
 
         moving = not (self.sw.settled and self.sh.settled and self.sbw.settled and self.vis.settled)
@@ -403,6 +481,9 @@ class IslandWindow(QWidget):
         elif kind == "e":
             rows = [self.cache[i] for i in self.content_key[1] if i in self.cache]
             self._paint_expanded(p, rows, cx, w, h, t)
+        elif kind == "m":
+            rows = [self._multi_view.get(i) or self.cache[i] for i in self.content_key[1] if i in self.cache]
+            self._paint_multi(p, rows, cx, w, h, t)
 
     @staticmethod
     def _baseline(fm: QFontMetricsF, center_y: float) -> float:
@@ -427,7 +508,28 @@ class IslandWindow(QWidget):
         p.drawText(QPointF(r - 16 - fl.horizontalAdvance(date), self._baseline(fl, h / 2)), date)
 
     def _paint_compact(self, p, a: Activity, cx, w, h, t) -> None:
-        l, r = cx - w / 2, cx + w / 2
+        self._paint_segment(p, a, cx - w / 2, cx + w / 2, h, t, True, True)
+
+    def _paint_multi(self, p, rows: list[Activity], cx, w, h, t) -> None:
+        """Mehrere Signale nebeneinander in der breiten Leiste."""
+        if not rows:
+            return
+        widths = [self._seg_width(a) for a in rows]
+        scale = w / max(1.0, sum(widths))      # während die Leiste noch wächst/schrumpft
+        x = cx - w / 2
+        for i, (a, sw) in enumerate(zip(rows, widths)):
+            seg = sw * scale
+            if i:
+                # schräger Neon-Trenner zwischen den Signalen
+                col = qcolor(a.color)
+                p.setPen(QPen(with_alpha(col, 60), 5))
+                p.drawLine(QPointF(x + 3, 9), QPointF(x - 3, h - 9))
+                p.setPen(QPen(with_alpha(col, 200), 1.3))
+                p.drawLine(QPointF(x + 3, 9), QPointF(x - 3, h - 9))
+            self._paint_segment(p, a, x, x + seg, h, t, i == 0, i == len(rows) - 1)
+            x += seg
+
+    def _paint_segment(self, p, a: Activity, l, r, h, t, first: bool, last: bool) -> None:
         col = qcolor(a.color)
         icons.draw(p, a.icon, QPointF(l + 23, h / 2), 20, col, t, a.busy, a.progress)
         x = l + 44
@@ -446,8 +548,9 @@ class IslandWindow(QWidget):
         p.setPen(TEXT)
         p.drawText(QPointF(x, self._baseline(fm, h / 2)), title)
         if a.progress is not None:
-            self._progress_line(p, l + self.CUT + 2, r - self.CUT - 2, h - 2.6, a.progress, col)
-        self.hits.append((QRectF(l, 0, w, h), "click", a.id, ""))
+            self._progress_line(p, l + (self.CUT + 2 if first else 9), r - (self.CUT + 2 if last else 9),
+                                h - 2.6, a.progress, col)
+        self.hits.append((QRectF(l, 0, r - l, h), "click", a.id, ""))
 
     def _progress_line(self, p, x0, x1, y, prog, col: QColor) -> None:
         prog = max(0.0, min(1.0, prog))
