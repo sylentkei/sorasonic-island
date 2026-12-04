@@ -50,6 +50,18 @@ In den Einstellungen setzt du einfach Häkchen – das meiste wird **automatisch
 | **Regen-Warnung** | Regen oder Gewitter in der nächsten Stunde (Open-Meteo) | Ort eintippen |
 | **Zwischenablage** | kurz, was kopiert wurde – Passwörter aus Passwort-Managern nie | standardmäßig aus |
 
+### Alle Signale im Überblick
+
+| | |
+|---|---|
+| ![Bambu: Kamerabild, Filamentfarbe, Fortschritt](docs/features/bambu.png)<br><sub>Bambu: Kamerabild, Filamentfarbe, Fortschritt</sub> | ![Steam-Download](docs/features/steam.png)<br><sub>Steam-Download</sub> |
+| ![Anruf übers Handy (KDE Connect)](docs/features/phone.png)<br><sub>Anruf übers Handy (KDE Connect)</sub> | ![Browser-Download](docs/features/downloads.png)<br><sub>Browser-Download</sub> |
+| ![Neuer GitHub-Stern](docs/features/github.png)<br><sub>Neuer GitHub-Stern</sub> | ![Fehlgeschlagener Build](docs/features/github_build.png)<br><sub>Fehlgeschlagener Build</sub> |
+| ![CPU am Limit](docs/features/system.png)<br><sub>CPU am Limit</sub> | ![Akku wird knapp](docs/features/akku.png)<br><sub>Akku wird knapp</sub> |
+| ![Internet weg](docs/features/netzwerk.png)<br><sub>Internet weg</sub> | ![VPN verbunden](docs/features/vpn.png)<br><sub>VPN verbunden</sub> |
+| ![Nächster Termin](docs/features/kalender.png)<br><sub>Nächster Termin</sub> | ![Regen-Warnung](docs/features/regen.png)<br><sub>Regen-Warnung</sub> |
+| ![Fokus-Modus](docs/features/fokus.png)<br><sub>Fokus-Modus</sub> | ![Zwischenablage](docs/features/zwischenablage.png)<br><sub>Zwischenablage</sub> |
+
 Animationen: Feder-Physik beim Auf- und Zuklappen, wandernde Neon-Kante, Lauflichter,
 Text-„Decoder“-Effekt, Glitch bei dringenden Meldungen, Scanlines. Bei Vollbild (Spiele, Videos) blendet es sich aus.
 

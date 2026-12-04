@@ -139,6 +139,91 @@ FORCE.update(alert_until=0, hover=False)
 run(1.6)
 snap("done", 120)
 
+# --- Einzelbilder aller Signale (docs/features/) -----------------------------
+FEAT = OUT / "features"
+FEAT.mkdir(exist_ok=True)
+
+
+def fake_camera() -> bytes:
+    """Erfundenes Kamerabild (Druckbett mit halbem Boot) – kein echtes Foto."""
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    W, H = 640, 360
+    img = QImage(W, H, QImage.Format.Format_RGB32)
+    p = QPainter(img)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    g = QLinearGradient(0, 0, 0, H)
+    g.setColorAt(0, QColor(18, 16, 28))
+    g.setColorAt(1, QColor(40, 34, 44))
+    p.fillRect(img.rect(), g)
+    p.setPen(QPen(QColor(90, 90, 110), 1))
+    for i in range(-8, 9):                                # Druckbett in Perspektive
+        p.drawLine(QPointF(W / 2 + i * 22, 170), QPointF(W / 2 + i * 60, H))
+    for y in (200, 240, 290, 350):
+        p.drawLine(QPointF(0, y), QPointF(W, y))
+    for i in range(14):                                   # Boot-Schichten
+        y = 268 - i * 7
+        half = 120 - i * 2.2 if i < 9 else 70 - (i - 9) * 4
+        p.setPen(QPen(QColor(255, 42 + i * 4, 109), 6))
+        p.drawLine(QPointF(W / 2 - half, y), QPointF(W / 2 + half * 0.8, y))
+    p.fillRect(QRectF(W / 2 - 40, 60, 80, 70), QColor(30, 30, 36))   # Druckkopf
+    p.setPen(QPen(QColor(5, 217, 232), 2))
+    p.drawRect(QRectF(W / 2 - 40, 60, 80, 70))
+    p.end()
+    ba = QByteArray()
+    buf = QBuffer(ba)
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    img.save(buf, "JPG", 85)
+    return bytes(ba)
+
+
+def feature(name: str, act: Activity) -> None:
+    for k in list(hub.acts):
+        hub.remove(k)
+    run(0.3)
+    hub.push(act)
+    FORCE.update(hover=True, mouse=QPointF(-1, -1), alert_until=0)
+    run(1.4)
+    snap(f"features/{name}", 118, 620)
+
+
+C = "#05d9e8"
+feature("bambu", Activity(id="f:bambu", source="bambu", title="Benchy_PLA_0.2mm",
+        subtitle="noch 42 min · fertig 14:32 · PLA · 220° / 65°", label="A1 MINI // SCHICHT 118/164",
+        compact="73%", icon="printer", color=C, progress=0.73, busy=True, swatch="#ff2a6d",
+        image=fake_camera(), image_wide=True))
+feature("steam", Activity(id="f:steam", source="steam", title="Neon Racer 2077",
+        subtitle="6.4 GB / 14.2 GB · 38.5 MB/s · noch 4 min", label="STEAM // LÄDT", compact="45%",
+        icon="download", color=C, progress=0.45, busy=True))
+feature("phone", Activity(id="f:phone", source="phone", title="Mia", subtitle="Eingehender Anruf",
+        label="HANDY // ANRUF", icon="phone", color="#ff2a6d", priority=2, busy=True))
+feature("downloads", Activity(id="f:dl", source="downloads", title="synthwave_pack.zip",
+        subtitle="248.3 MB · 12.4 MB/s", label="DOWNLOAD // LÄUFT", compact="248 MB", icon="download",
+        color=C, busy=True))
+feature("github", Activity(id="f:gh", source="github", title="Neuer Stern für island!", subtitle="jetzt 42 Sterne",
+        label="GITHUB // STERN", compact="+1", icon="star", color=YELLOW))
+feature("github_build", Activity(id="f:gh2", source="github", title="Build fehlgeschlagen",
+        subtitle="island · klicken zum Öffnen", label="GITHUB // ACTIONS", compact="✕", icon="git",
+        color="#ff3355", priority=2))
+feature("system", Activity(id="f:sys", source="system", title="CPU am Limit · 97 %",
+        subtitle="größter Verbraucher: blender", label="SYSTEM // CPU", compact="97%", icon="chip",
+        color=ORANGE, progress=0.97, busy=True))
+feature("akku", Activity(id="f:bat", source="power_net", title="Akku wird knapp · 18 %",
+        subtitle="noch 0:42 h", label="AKKU", compact="18%", icon="battery", color=YELLOW, progress=0.18))
+feature("netzwerk", Activity(id="f:net", source="power_net", title="Keine Internetverbindung",
+        subtitle="WLAN / LAN prüfen", label="NETZWERK", icon="wifi", color="#ff3355", busy=True))
+feature("vpn", Activity(id="f:vpn", source="power_net", title="VPN verbunden", subtitle="WireGuard",
+        label="NETZWERK // VPN", icon="shield", color="#b967ff"))
+feature("kalender", Activity(id="f:cal", source="calendar", title="Band-Probe", subtitle="um 19:00 · Proberaum 3",
+        label="KALENDER // IN 8 MIN", compact="19:00", icon="calendar", color="#b967ff", progress=0.47))
+feature("regen", Activity(id="f:rain", source="weather", title="Regen in ~20 Min",
+        subtitle="Neo-Tokio · bis 1.4 mm je 15 Min", label="WETTER // REGEN", icon="rain", color=C, busy=True))
+feature("fokus", Activity(id="f:focus", source="timer", title="Fokus", subtitle="bis 15:25 · dann Pause",
+        label="FOKUS // RUNDE 2", compact="18:42", icon="focus", color="#ff2a6d", progress=0.25, busy=True,
+        actions=[{"id": "skip", "icon": "next"}, {"id": "stop", "icon": "stop"}]))
+feature("zwischenablage", Activity(id="f:clip", source="clipboard", title="git push origin main",
+        subtitle="20 Zeichen", label="ZWISCHENABLAGE", icon="clip", color=C))
+FORCE.update(hover=False, hover_until=0)
+
 # Einstellungsfenster mit Beispieldaten
 class _Win:
     def place(self) -> None: ...
