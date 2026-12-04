@@ -31,13 +31,24 @@ Wichtige Meldungen klappen das Island von selbst auf – mit Glitch-Effekt:
 
 ## Was es anzeigt
 
-| Plugin | Zeigt |
-|---|---|
-| **Claude Code** | woran Claude gerade arbeitet, wie lange schon, und wann es deine Freigabe braucht |
-| **Bambu Lab Drucker** | Fortschritt, Restzeit, Schicht, Temperaturen; Pause/Fehler/Fertig klappen auf |
-| **Musik & Medien** | Titel, Cover, Play/Pause/Skip (Spotify, Browser, alles mit Windows-Mediensteuerung) |
-| **Timer** | Countdown mit +1 Min / Stopp, startbar übers Tray-Menü oder per API |
-| **Mikrofon & Kamera** | welche App gerade Mikro oder Kamera benutzt |
+In den Einstellungen setzt du einfach Häkchen – das meiste wird **automatisch erkannt**:
+
+| Plugin | Zeigt | Einrichtung |
+|---|---|---|
+| **Claude Code** | woran Claude arbeitet, wie lange schon, wann es deine Freigabe braucht – mehrere Sitzungen teilen sich ein Feld | ein Klick |
+| **Bambu Lab Drucker** | Fortschritt, Restzeit, Kamerabild, Filamentfarbe (AMS), Fehlermeldungen; Pause/Fehler/Fertig klappen auf | IP + Zugangscode |
+| **Musik & Medien** | Titel, Cover, Play/Pause/Skip (Spotify, Browser, alles mit Windows-Mediensteuerung) | automatisch |
+| **Steam** | Downloads und Updates mit Tempo und Restzeit, „Spiel ist bereit“ | automatisch |
+| **Handy (KDE Connect)** | eingehende Anrufe und Nachrichten vom gekoppelten Handy | automatisch |
+| **Downloads** | laufende Browser-Downloads mit Tempo; fertige per Klick im Explorer | automatisch |
+| **GitHub** | neue Sterne, laufende und fehlgeschlagene Actions-Builds | automatisch über `gh` |
+| **System** | nur wenn's brennt: CPU am Limit, RAM voll, CPU/GPU zu heiß (Temperaturen über HWiNFO) | automatisch |
+| **Akku & Netzwerk** | Akku knapp, Netzteil an/aus, Internet weg/wieder da, VPN an/aus | automatisch |
+| **Timer & Fokus** | Countdown und Pomodoro (25 Min Arbeit / 5 Min Pause) mit Glitch beim Wechsel | Tray-Menü |
+| **Mikrofon & Kamera** | welche App gerade Mikro oder Kamera benutzt | automatisch |
+| **Kalender** | „In 10 Min: Meeting“ mit Countdown | iCal-Link einfügen |
+| **Regen-Warnung** | Regen oder Gewitter in der nächsten Stunde (Open-Meteo) | Ort eintippen |
+| **Zwischenablage** | kurz, was kopiert wurde – Passwörter aus Passwort-Managern nie | standardmäßig aus |
 
 Animationen: Feder-Physik beim Auf- und Zuklappen, wandernde Neon-Kante, Lauflichter,
 Text-„Decoder“-Effekt, Glitch bei dringenden Meldungen, Scanlines. Bei Vollbild (Spiele, Videos) blendet es sich aus.
@@ -78,9 +89,14 @@ Invoke-RestMethod http://127.0.0.1:7777/plugin/timer -Method Post -ContentType a
 ```
 
 Felder: `title`, `subtitle`, `label`, `compact_title`, `compact`, `icon`
-(`claude`, `printer`, `music`, `timer`, `mic`, `cam`, `warn`, `check`, `clock`, `dot` oder ein Emoji),
-`color`, `priority` (0 Hintergrund · 1 normal · 2 dringend), `progress` (0–100), `busy`, `ttl` (Sekunden),
-`alert` (true = aufklappen + Glitch).
+(`claude`, `printer`, `music`, `timer`, `mic`, `cam`, `warn`, `check`, `clock`, `download`, `phone`, `chip`,
+`battery`, `wifi`, `shield`, `calendar`, `rain`, `git`, `star`, `clip`, `focus`, `gamepad`, `dot` oder ein Emoji),
+`color`, `swatch` (kleiner Farbfleck, z. B. `"#ff0000"`), `priority` (0 Hintergrund · 1 normal · 2 dringend),
+`progress` (0–100), `busy`, `ttl` (Sekunden), `alert` (true = aufklappen + Glitch).
+
+Fertige Vorlagen zum Kopieren liegen in [`beispiele/`](beispiele): PowerShell (`melden.ps1`),
+Batch (`melden.bat`) und Python (`fortschritt.py`) – alle so gebaut, dass dein Skript weiterläuft,
+auch wenn Island gerade nicht an ist.
 
 ### Eigene Plugins
 

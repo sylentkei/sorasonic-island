@@ -28,12 +28,14 @@ class Activity:
     ttl: float | None = None   # Sekunden bis zum automatischen Verschwinden
     actions: list[dict] = field(default_factory=list)  # [{"id": "next", "icon": "next"}]
     image: bytes | None = None # z.B. Album-Cover
+    image_wide: bool = False   # Bild im Querformat zeigen (z.B. Druckerkamera)
+    swatch: str = ""           # kleiner Farbfleck neben dem Wert, z.B. Filamentfarbe "#ff0000"
     created: float = 0.0
     updated: float = 0.0
     expires_at: float | None = None
 
     ALLOWED = ("title", "subtitle", "label", "compact_title", "compact", "icon",
-               "color", "priority", "progress", "busy", "ttl")
+               "color", "priority", "progress", "busy", "ttl", "swatch")
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], source: str = "api") -> "Activity":
@@ -43,7 +45,7 @@ class Activity:
         for key in cls.ALLOWED:
             if key in data and data[key] is not None:
                 kw[key] = data[key]
-        for key in ("title", "subtitle", "label", "compact_title", "compact", "icon", "color"):
+        for key in ("title", "subtitle", "label", "compact_title", "compact", "icon", "color", "swatch"):
             if key in kw:
                 kw[key] = str(kw[key])[:200]
         if "priority" in kw:

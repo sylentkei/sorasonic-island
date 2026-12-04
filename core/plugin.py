@@ -5,7 +5,9 @@ from __future__ import annotations
 import importlib.util
 import inspect
 import logging
+import subprocess
 import sys
+import threading
 import traceback
 from pathlib import Path
 from typing import Any
@@ -21,6 +23,13 @@ class Plugin:
     description: str = ""
     enabled_by_default: bool = True
     default_config: dict[str, Any] = {}
+    # Felder, die die Einstellungen unter dem Häkchen anzeigen: (Schlüssel, Beschriftung, Platzhalter)
+    fields: list[tuple[str, str, str]] = []
+
+    @classmethod
+    def detect(cls) -> str:
+        """Kurzer Status für die Einstellungen, z. B. "✓ Steam gefunden". Leer = nichts anzeigen."""
+        return ""
 
     def __init__(self, hub: Hub, config: dict[str, Any], app_config: Config) -> None:
         self.hub = hub
@@ -60,6 +69,42 @@ class Plugin:
 
     def save_config(self) -> None:
         self.app_config.save()
+
+    def every(self, seconds: float, fn, first_delay: float = 0.0) -> None:
+        """fn alle `seconds` Sekunden in einem Hintergrund-Thread aufrufen (blockiert das Island nicht)."""
+        if not hasattr(self, "_halt"):
+            self._halt = threading.Event()
+        halt = self._halt
+
+        def loop() -> None:
+            if halt.wait(first_delay):
+                return
+            while not halt.is_set():
+                try:
+                    fn()
+                except Exception:
+                    self.log.exception("Fehler beim Abfragen")
+                if halt.wait(seconds):
+                    return
+
+        threading.Thread(target=loop, daemon=True, name=f"{self.name}-poll").start()
+
+    def halt_threads(self) -> None:
+        if hasattr(self, "_halt"):
+            self._halt.set()
+
+
+def run_hidden(args: list[str], timeout: float = 15) -> str:
+    """Konsolenprogramm ohne aufblitzendes Fenster ausführen und die Ausgabe zurückgeben."""
+    out = subprocess.run(args, capture_output=True, timeout=timeout,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    raw = out.stdout or b""
+    for enc in ("utf-8", "cp1252"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", "replace")
 
 
 class PluginManager:
@@ -129,6 +174,7 @@ class PluginManager:
         plugin = self.running.pop(name, None)
         if plugin:
             try:
+                plugin.halt_threads()
                 plugin.stop()
             except Exception:
                 self.log.exception("Plugin %s Stopfehler", name)

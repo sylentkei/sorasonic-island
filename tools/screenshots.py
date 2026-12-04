@@ -130,7 +130,8 @@ win.glitch_until = 0
 
 # Druck fertig
 hub.dismiss("demo:wait")
-hub.dismiss("demo:media")
+for _id in ("demo:media", "demo:steam", "demo:star", "demo:rain"):
+    hub.dismiss(_id)
 hub.push(Activity(id="demo:bambu", source="demo.bambu", title="Druck fertig!", subtitle="Benchy_PLA_0.2mm · Bett abkühlen lassen",
                   label="A1 MINI", compact_title="A1 mini fertig", compact="100%", icon="check", color=GREEN,
                   progress=1.0))
@@ -150,8 +151,10 @@ pm = PluginManager([paths.APP_DIR / "plugins"], cfg, Hub())
 pm.discover()
 dlg = SettingsDialog(cfg, pm, _Win(), first_run=True)
 dlg.show()
-for _ in range(30):
+end = time.time() + 6          # Erkennung läuft im Hintergrund – kurz warten
+while time.time() < end:
     app.processEvents()
+    time.sleep(0.01)
 root = dlg.findChild(QScrollArea).widget()
 root.resize(620, root.sizeHint().height())
 for _ in range(10):

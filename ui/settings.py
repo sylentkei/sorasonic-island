@@ -106,6 +106,7 @@ def _hint(text: str) -> QLabel:
 class SettingsDialog(QDialog):
     _status = Signal(str, str)          # text, art (ok/err/busy)
     _serial_found = Signal(str)
+    _detected = Signal(str, str)        # Plugin-Name, Erkennungs-Status
 
     def __init__(self, config, plugins, window, first_run: bool = False) -> None:
         super().__init__(None)
@@ -213,18 +214,65 @@ class SettingsDialog(QDialog):
         return frame
 
     def _plugin_card(self) -> QFrame:
-        frame, lay = _card("ANZEIGEN")
+        frame, lay = _card("ANZEIGEN  //  HÄKCHEN SETZEN")
+        lay.addWidget(_hint("Häkchen bei allem, was oben erscheinen soll. Fast alles wird automatisch erkannt. "
+                            "Wird die Leiste zu voll, wandert der Rest in die Blase daneben."))
         self.plugin_boxes: dict[str, QCheckBox] = {}
-        for name, cls in sorted(self.plugins.classes.items(), key=lambda kv: kv[1].title or kv[0]):
+        self.plugin_fields: dict[tuple[str, str], QLineEdit] = {}
+        self.detect_labels: dict[str, QLabel] = {}
+        for name, cls in sorted(self.plugins.classes.items(), key=lambda kv: (kv[1].title or kv[0]).lower()):
+            section = self.plugins.section(name)
             box = QCheckBox((cls.title or name).replace("&", "&&"))
-            box.setChecked(bool(self.plugins.section(name).get("enabled", True)))
+            box.setChecked(bool(section.get("enabled", True)))
             self.plugin_boxes[name] = box
             lay.addWidget(box)
+            sub = QVBoxLayout()
+            sub.setContentsMargins(28, 0, 0, 6)
+            sub.setSpacing(3)
             if cls.description:
-                d = _hint(cls.description)
-                d.setContentsMargins(28, 0, 0, 4)
-                lay.addWidget(d)
+                sub.addWidget(_hint(cls.description))
+            status = QLabel("")
+            status.setWordWrap(True)
+            status.setStyleSheet("color: #4a5274; font-size: 12px;")
+            status.hide()
+            sub.addWidget(status)
+            self.detect_labels[name] = status
+            for key, label, placeholder in getattr(cls, "fields", []):
+                row = QHBoxLayout()
+                cap = QLabel(label)
+                cap.setMinimumWidth(80)
+                edit = QLineEdit(str(section.get(key) or ""))
+                edit.setPlaceholderText(placeholder)
+                # wer etwas einträgt, will es auch sehen → Häkchen automatisch setzen
+                edit.textEdited.connect(lambda txt, b=box: b.setChecked(True) if txt.strip() else None)
+                row.addWidget(cap)
+                row.addWidget(edit, 1)
+                sub.addLayout(row)
+                self.plugin_fields[(name, key)] = edit
+            lay.addLayout(sub)
+        self._detected.connect(self._on_detected)
+        threading.Thread(target=self._run_detect, daemon=True).start()
         return frame
+
+    def _run_detect(self) -> None:
+        for name, cls in list(self.plugins.classes.items()):
+            try:
+                text = cls.detect()
+            except Exception:
+                text = ""
+            try:
+                self._detected.emit(name, text or "")
+            except RuntimeError:        # Fenster schon zu
+                return
+
+    def _on_detected(self, name: str, text: str) -> None:
+        lbl = self.detect_labels.get(name)
+        if lbl is None or not text:
+            return
+        color = "#39ff88" if text.startswith("✓") else "#ff3355" if text.startswith("✗") else "#7c84a8"
+        lbl.setStyleSheet(f"color: {color}; font-family: Consolas; font-size: 11px;")
+        lbl.setText(text)
+        lbl.show()
 
     def _general_card(self) -> QFrame:
         frame, lay = _card("ALLGEMEIN")
@@ -341,6 +389,8 @@ class SettingsDialog(QDialog):
                      serial=self.serial.text().strip(), name=self.pname.text().strip() or "Drucker")
         for name, box in self.plugin_boxes.items():
             plugins.setdefault(name, {})["enabled"] = box.isChecked()
+        for (name, key), edit in self.plugin_fields.items():
+            plugins.setdefault(name, {})[key] = edit.text().strip()
         self.config.data["hide_in_fullscreen"] = self.fullscreen.isChecked()
         self.config.data["reserve_space"] = self.reserve.isChecked()
         self.config.data["idle_mode"] = self.idle.currentData()

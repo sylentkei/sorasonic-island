@@ -102,6 +102,9 @@ class IslandWindow(QWidget):
         self.appbar = winutil.AppBar()
         self.strip = StripWindow(self.appbar.reposition)
         self._multi_view: dict[str, Activity] = {}
+        self._overflow: list[Activity] = []
+        self.bubble_act: Activity | None = None
+        self.bubble_more = 0
         self.place()
 
     # ------------------------------------------------------------------ setup
@@ -175,6 +178,8 @@ class IslandWindow(QWidget):
         w = 46 + QFontMetricsF(self.f_title_c).horizontalAdvance(title) + 20
         if a.compact:
             w += QFontMetricsF(self.f_comp_c).horizontalAdvance(a.compact) + 14
+        if a.swatch:
+            w += 16
         return max(170.0, min(400.0, w))
 
     def _seg_width(self, a: Activity) -> float:
@@ -188,18 +193,30 @@ class IslandWindow(QWidget):
         for a in acts:
             groups.setdefault(a.source, []).append(a)
         self._multi_view = {}
+        self._overflow = []
         rows, widths = [], []
-        for members in list(groups.values())[: self.MAX_SEGS]:
+        leaders = list(groups.values())
+        for gi, members in enumerate(leaders):
+            if len(rows) >= self.MAX_SEGS:
+                self._overflow = [m[0] for m in leaders[gi:]]
+                break
             a = members[0]
             if len(members) > 1:
                 a = dataclasses.replace(a, compact_title=f"{a.compact_title or a.title} +{len(members) - 1}")
             self._multi_view[a.id] = a
             w = self._seg_width(a)
-            if rows and sum(widths) + w > self.MULTI_MAX_W:
+            if rows and sum(widths) + w > self._multi_max_w():
+                self._overflow = [m[0] for m in leaders[gi:]]
                 break
             rows.append(a)
             widths.append(w)
         return rows, widths
+
+    def _multi_max_w(self) -> float:
+        """Platz für die breite Leiste: nie breiter als der Bildschirm (abzüglich Rand + Blase)."""
+        scr = self.screen()
+        avail = scr.geometry().width() - 2 * (self.GAP + self.BUBBLE) - 60 if scr else self.MULTI_MAX_W
+        return max(320.0, min(self.MULTI_MAX_W, float(avail)))
 
     def _tick(self) -> None:
         now_p = time.perf_counter()
@@ -241,7 +258,14 @@ class IslandWindow(QWidget):
             key = ("e", tuple(a.id for a in rows))
 
         self.sw.target, self.sh.target = tw, th
-        self.sbw.target = self.BUBBLE if (key[0] == "c" and len(acts) > 1) else 0.0
+        # Blase daneben: im Kompakt-Modus das zweite Signal, in der breiten Leiste das, was nicht mehr passt
+        if key[0] == "c" and len(acts) > 1:
+            self.bubble_act, self.bubble_more = acts[1], len(acts) - 2
+        elif key[0] == "m" and self._overflow:
+            self.bubble_act, self.bubble_more = self._overflow[0], len(self._overflow) - 1
+        else:
+            self.bubble_act, self.bubble_more = None, 0
+        self.sbw.target = self.BUBBLE if self.bubble_act is not None else 0.0
         self.vis.target = 0.0 if self.fs_hidden else 1.0
         self.accent.set(primary.color if primary and mode != "clock" else CYAN)
         for s in (self.sw, self.sh, self.sbw, self.vis):
@@ -368,7 +392,7 @@ class IslandWindow(QWidget):
 
         # zweite Aktivität als Blase daneben
         bw = self.sbw.x
-        second = self.acts[1] if len(self.acts) > 1 else None
+        second = self.bubble_act
         if bw > 2 and second is not None:
             bh = self.COMPACT_H * min(1.0, bw / self.BUBBLE)
             bcx = cx + w / 2 + self.GAP + bw / 2
@@ -383,6 +407,17 @@ class IslandWindow(QWidget):
             if second.progress is not None:
                 self._progress_line(p, bcx - bw / 2 + 6, bcx + bw / 2 - 6, bh - 2.5, second.progress, col)
             p.restore()
+            if self.bubble_more > 0:
+                # kleines „+n“-Abzeichen, wenn noch mehr Signale warten
+                txt = f"+{self.bubble_more}"
+                p.setFont(self.f_label)
+                fm = QFontMetricsF(self.f_label)
+                tw_ = fm.horizontalAdvance(txt) + 8
+                br = QRectF(bcx + bw / 2 - tw_ + 3, bh - 13, tw_, 13)
+                p.fillPath(self._chamfer_rect(br, 3), QColor(5, 5, 10, 235))
+                p.strokePath(self._chamfer_rect(br, 3), QPen(with_alpha(col, 200), 1))
+                p.setPen(TEXT)
+                p.drawText(br, Qt.AlignmentFlag.AlignCenter, txt)
             self.hits.append((QRectF(bcx - bw / 2, 0, bw, bh), "click", second.id, ""))
         p.end()
 
@@ -541,6 +576,9 @@ class IslandWindow(QWidget):
             p.setPen(col)
             p.drawText(QPointF(right - cw, self._baseline(fm, h / 2)), a.compact)
             right -= cw + 12
+        if a.swatch:
+            self._swatch(p, QPointF(right - 3, h / 2), 4.5, a.swatch)
+            right -= 16
         p.setFont(self.f_title_c)
         fm = QFontMetricsF(self.f_title_c)
         title = self.scr.get(a.id + ":ct", (a.compact_title or a.title).upper(), t)
@@ -551,6 +589,20 @@ class IslandWindow(QWidget):
             self._progress_line(p, l + (self.CUT + 2 if first else 9), r - (self.CUT + 2 if last else 9),
                                 h - 2.6, a.progress, col)
         self.hits.append((QRectF(l, 0, r - l, h), "click", a.id, ""))
+
+    def _swatch(self, p, c: QPointF, r: float, color: str) -> None:
+        """Kleine Raute in einer Farbe (z. B. Filament), mit hellem Rand, damit auch Schwarz sichtbar bleibt."""
+        q = QColor(color)
+        if not q.isValid():
+            return
+        path = QPainterPath()
+        path.moveTo(c.x(), c.y() - r)
+        path.lineTo(c.x() + r, c.y())
+        path.lineTo(c.x(), c.y() + r)
+        path.lineTo(c.x() - r, c.y())
+        path.closeSubpath()
+        p.fillPath(path, q)
+        p.strokePath(path, QPen(with_alpha(TEXT, 170), 1))
 
     def _progress_line(self, p, x0, x1, y, prog, col: QColor) -> None:
         prog = max(0.0, min(1.0, prog))
@@ -619,14 +671,20 @@ class IslandWindow(QWidget):
         self.hits.append((QRectF(rect), "click", a.id, ""))
         x0, top = rect.left() + 20, rect.top()
 
-        box = QRectF(x0, top + 10, 44, 44)
-        cp = self._chamfer_rect(box, 8)
         img = self._image(a.image) if a.image else None
+        wide = img is not None and a.image_wide
+        box = QRectF(x0, top + 10, 78 if wide else 44, 44)
+        cp = self._chamfer_rect(box, 8)
         if img is not None:
             p.save()
             p.setClipPath(cp, Qt.ClipOperation.IntersectClip)
-            s = min(img.width(), img.height())
-            src = QRectF((img.width() - s) / 2, (img.height() - s) / 2, s, s)
+            if wide:     # Querformat (z. B. Druckerkamera) passend zuschneiden
+                sh = min(img.height(), img.width() * box.height() / box.width())
+                sw = sh * box.width() / box.height()
+                src = QRectF((img.width() - sw) / 2, (img.height() - sh) / 2, sw, sh)
+            else:
+                s = min(img.width(), img.height())
+                src = QRectF((img.width() - s) / 2, (img.height() - s) / 2, s, s)
             p.drawImage(box, img, src)
             p.restore()
             p.strokePath(cp, QPen(with_alpha(col, 160), 1.2))
@@ -669,8 +727,12 @@ class IslandWindow(QWidget):
         label = (a.label or a.source).upper()
         p.setFont(self.f_label)
         fl = QFontMetricsF(self.f_label)
+        lx = tx
+        if a.swatch:
+            self._swatch(p, QPointF(tx + 4, top + 16.5), 4.2, a.swatch)
+            lx += 13
         p.setPen(with_alpha(col, 200))
-        p.drawText(QPointF(tx, top + 20), fl.elidedText("▸ " + label, Qt.TextElideMode.ElideRight, width))
+        p.drawText(QPointF(lx, top + 20), fl.elidedText("▸ " + label, Qt.TextElideMode.ElideRight, width - (lx - tx)))
 
         p.setFont(self.f_title)
         ft = QFontMetricsF(self.f_title)

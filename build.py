@@ -56,12 +56,18 @@ def pyinstaller() -> None:
         "--add-data", f"plugins{sep}plugins",
         "--add-data", f"assets{sep}assets",
         "--collect-all", "winrt",
+        "--collect-all", "icalendar",
+        "--collect-all", "recurring_ical_events",
+        "--collect-all", "x_wr_timezone",
+        "--collect-data", "tzdata",
         "--hidden-import", "demo",
         "--version-file", str(ROOT / "installer" / "version.txt"),
     ]
     # Module, die Plugins brauchen (auch eigene Plugins können sie benutzen)
     for mod in ("paho.mqtt.client", "winsound", "winreg", "asyncio", "urllib.request", "http.client",
-                "csv", "sqlite3", "subprocess", "xml.etree.ElementTree", "uuid", "hashlib", "zipfile"):
+                "csv", "sqlite3", "subprocess", "xml.etree.ElementTree", "uuid", "hashlib", "zipfile",
+                "psutil", "icalendar", "recurring_ical_events", "dateutil", "zoneinfo", "ssl", "socket",
+                "struct", "mmap", "ctypes.wintypes", "webbrowser"):
         args += ["--hidden-import", mod]
     for mod in ("tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtQml",
                 "PySide6.QtQuick", "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtPdf"):

@@ -4,4 +4,8 @@ winrt-Windows.Media.Control
 winrt-Windows.Foundation
 winrt-Windows.Foundation.Collections
 winrt-Windows.Storage.Streams
+winrt-Windows.Networking.Connectivity
+psutil
+icalendar
+recurring_ical_events
 pyinstaller>=6.0
