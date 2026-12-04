@@ -3,6 +3,7 @@ Nutzt das mitinstallierte kdeconnect-cli – das Handy muss in KDE Connect gekop
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 
 from core.activity import BACKGROUND, NORMAL, URGENT
@@ -24,6 +25,17 @@ def find_cli() -> str | None:
     return None
 
 
+def daemon_running() -> bool:
+    import psutil
+    for proc in psutil.process_iter(["name"]):
+        try:
+            if (proc.info["name"] or "").lower() == "kdeconnectd.exe":
+                return True
+        except psutil.Error:
+            continue
+    return False
+
+
 class PhonePlugin(Plugin):
     name = "phone"
     title = "Handy (KDE Connect)"
@@ -32,7 +44,9 @@ class PhonePlugin(Plugin):
 
     @classmethod
     def detect(cls) -> str:
-        return "✓ KDE Connect gefunden" if find_cli() else "✗ KDE Connect nicht installiert"
+        if not find_cli():
+            return "✗ KDE Connect nicht installiert"
+        return "✓ KDE Connect läuft" if daemon_running() else "✓ KDE Connect gefunden – meldet sich, sobald es läuft"
 
     def start(self) -> None:
         self.cli = find_cli()
@@ -51,14 +65,27 @@ class PhonePlugin(Plugin):
         return devs
 
     def poll(self) -> None:
-        devs = self.devices()
+        # KDE Connect nie selbst starten – nur mitlesen, wenn der Dienst ohnehin läuft
+        if not daemon_running():
+            return
+        try:
+            devs = self.devices()
+        except subprocess.TimeoutExpired:
+            if not getattr(self, "_warned", False):
+                self._warned = True
+                self.log.warning("KDE Connect antwortet nicht – ggf. KDE Connect neu starten")
+            return
+        self._warned = False
         for dev_id, name in devs.items():
             if dev_id not in self.names:
                 self.push(f"conn-{dev_id}", title=f"{name} verbunden", subtitle="KDE Connect",
                           label="HANDY // KDE CONNECT", compact_title=f"{name} verbunden", icon="phone",
                           color=GREEN, priority=BACKGROUND, ttl=5)
             self.names[dev_id] = name
-            self.check_notifications(dev_id, name)
+            try:
+                self.check_notifications(dev_id, name)
+            except subprocess.TimeoutExpired:
+                continue
         for dev_id in [d for d in self.names if d not in devs]:
             self.names.pop(dev_id)
             self.known.pop(dev_id, None)

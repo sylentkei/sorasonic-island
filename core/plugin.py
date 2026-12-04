@@ -94,9 +94,29 @@ class Plugin:
             self._halt.set()
 
 
+def clean_env() -> dict[str, str]:
+    """Umgebung für fremde Programme ohne Islands eigene Qt/Python-Pfade.
+    Sonst laden z. B. KDE Connect oder andere Qt-Programme Islands Qt-Bausteine und stürzen ab."""
+    import os
+    own = {os.path.normcase(os.path.abspath(p)) for p in
+           (getattr(sys, "_MEIPASS", ""), os.path.dirname(sys.executable)) if p}
+    env = {}
+    for key, val in os.environ.items():
+        up = key.upper()
+        if up.startswith(("QT_", "QML", "PYTHON", "PYSIDE", "_MEI", "_PYI")):
+            continue
+        if up == "PATH":
+            val = os.pathsep.join(part for part in val.split(os.pathsep)
+                                  if part and not any(os.path.normcase(os.path.abspath(part)).startswith(o)
+                                                      for o in own))
+        env[key] = val
+    return env
+
+
 def run_hidden(args: list[str], timeout: float = 15) -> str:
-    """Konsolenprogramm ohne aufblitzendes Fenster ausführen und die Ausgabe zurückgeben."""
-    out = subprocess.run(args, capture_output=True, timeout=timeout,
+    """Konsolenprogramm ohne aufblitzendes Fenster und mit sauberer Umgebung ausführen, Ausgabe zurückgeben."""
+    out = subprocess.run(args, capture_output=True, timeout=timeout, env=clean_env(),
+                         stdin=subprocess.DEVNULL,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     raw = out.stdout or b""
     for enc in ("utf-8", "cp1252"):

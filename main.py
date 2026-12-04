@@ -24,6 +24,24 @@ def setup_logging() -> None:
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+def scrub_environment(app) -> None:
+    """Islands eigene Qt-Pfade aus der Umgebung nehmen, sobald Qt läuft.
+
+    PyInstaller setzt QT_PLUGIN_PATH und hängt den Programmordner vorne an PATH. Programme, die Island
+    startet (KDE Connect, Explorer-Ziele, Spiele …), würden das erben und Islands Qt laden – und abstürzen."""
+    import os
+    from PySide6.QtCore import QCoreApplication
+    QCoreApplication.setLibraryPaths(app.libraryPaths())    # Island selbst behält seine Plugin-Ordner
+    for key in ("QT_PLUGIN_PATH", "QML2_IMPORT_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
+        os.environ.pop(key, None)
+    own = getattr(sys, "_MEIPASS", "")
+    if own:
+        norm = os.path.normcase(os.path.abspath(own))
+        os.environ["PATH"] = os.pathsep.join(
+            p for p in os.environ.get("PATH", "").split(os.pathsep)
+            if p and not os.path.normcase(os.path.abspath(p)).startswith(norm))
+
+
 def uninstall_cleanup() -> int:
     """Wird vom Deinstallations-Programm aufgerufen."""
     from core import claude_hooks
@@ -95,6 +113,10 @@ def main() -> int:
     port = int(config.get("port", 7777))
 
     app = QApplication(sys.argv)
+    scrub_environment(app)
+    from PySide6.QtGui import QImageReader
+    fmts = {bytes(f).decode() for f in QImageReader.supportedImageFormats()}
+    logging.getLogger("island").info("Bildformate: JPEG %s", "ok" if "jpg" in fmts else "FEHLT")
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Island")
     for folder in (paths.APP_DIR / "assets" / "fonts", paths.USER_FONTS):
