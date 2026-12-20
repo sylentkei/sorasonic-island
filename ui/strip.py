@@ -12,7 +12,7 @@ from . import winutil
 
 
 class StripWindow(QWidget):
-    def __init__(self, on_appbar_moved) -> None:
+    def __init__(self, on_appbar_moved, on_taskbar_restart=None) -> None:
         flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint |
                  Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus |
                  Qt.WindowType.NoDropShadowWindowHint)
@@ -21,6 +21,7 @@ class StripWindow(QWidget):
         self.setWindowTitle("Island Strip")
         self.color = QColor(0, 0, 0)
         self.on_appbar_moved = on_appbar_moved
+        self.on_taskbar_restart = on_taskbar_restart
 
     def set_color(self, name: str) -> None:
         c = QColor(name)
@@ -37,6 +38,8 @@ class StripWindow(QWidget):
             msg = wintypes.MSG.from_address(int(message))
             if msg.message == winutil.APPBAR_CALLBACK and msg.wParam == winutil.ABN_POSCHANGED:
                 self.on_appbar_moved()   # Taskleiste bewegt, Auflösung geändert …
+            elif msg.message == winutil.TASKBAR_CREATED and self.on_taskbar_restart:
+                self.on_taskbar_restart()   # Explorer neu gestartet → Platz neu reservieren
         except Exception:
             pass
         return super().nativeEvent(event_type, message)

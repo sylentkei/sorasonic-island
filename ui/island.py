@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 import math
 import random
 import time
@@ -100,7 +101,9 @@ class IslandWindow(QWidget):
 
         hub.alert.connect(self._on_alert)
         self.appbar = winutil.AppBar()
-        self.strip = StripWindow(self.appbar.reposition)
+        self.strip = StripWindow(self.appbar.reposition, lambda: self.reserve_again("Taskleiste neu gestartet"))
+        self._last_fix = 0.0
+        self._fixes = 0
         self._multi_view: dict[str, Activity] = {}
         self._overflow: list[Activity] = []
         self.bubble_act: Activity | None = None
@@ -138,6 +141,17 @@ class IslandWindow(QWidget):
         else:
             self.release_reserve()
 
+    def reserve_again(self, why: str) -> None:
+        now = time.time()
+        wait = 3 if self._fixes < 5 else 60   # nicht im Sekundentakt gegen Windows ankämpfen
+        if now - self._last_fix < wait:
+            return
+        self._last_fix = now
+        self._fixes += 1
+        logging.getLogger("island").info("%s – reserviere neu", why)
+        self.appbar.remove()
+        self.apply_reserve()
+
     def release_reserve(self) -> None:
         self.appbar.remove()
         self.strip.hide()
@@ -164,11 +178,20 @@ class IslandWindow(QWidget):
         hwnd = int(self.winId())
         hide = bool(self.cfg.get("hide_in_fullscreen", True)) and winutil.foreground_is_fullscreen(hwnd)
         self.fs_hidden = hide
-        if self.reserving and self.appbar.active:
+        if self.reserving:
             if hide and self.strip.isVisible():
                 self.strip.hide()
-            elif not hide and not self.strip.isVisible():
-                self.strip.show()
+            elif not hide:
+                if not self.strip.isVisible():
+                    self.strip.show()
+                elif not winutil.really_visible(int(self.strip.winId())):
+                    winutil.show_no_activate(int(self.strip.winId()))
+                # Selbstkontrolle: Windows verwirft die Reservierung manchmal (z. B. direkt nach dem
+                # Hochfahren, wenn der Explorer noch startet) – dann einfach neu anmelden
+                if self.appbar.holds_space():
+                    self._fixes = 0
+                else:
+                    self.reserve_again("Platz oben war nicht reserviert")
         if not hide:
             self._stack()
 

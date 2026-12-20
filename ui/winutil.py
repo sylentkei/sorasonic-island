@@ -37,6 +37,15 @@ def foreground_is_fullscreen(own_hwnd: int) -> bool:
     return rect.left <= m.left and rect.top <= m.top and rect.right >= m.right and rect.bottom >= m.bottom
 
 
+def really_visible(hwnd: int) -> bool:
+    """Sichtbar laut Windows (Qt merkt nicht, wenn ein anderes Programm das Fenster versteckt)."""
+    return bool(user32.IsWindowVisible(hwnd))
+
+
+def show_no_activate(hwnd: int) -> None:
+    user32.ShowWindow(hwnd, 4)    # SW_SHOWNOACTIVATE
+
+
 def keep_on_top(hwnd: int) -> None:
     # HWND_TOPMOST, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
     user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0010)
@@ -59,6 +68,8 @@ ABM_NEW, ABM_REMOVE, ABM_QUERYPOS, ABM_SETPOS = 0, 1, 2, 3
 ABE_TOP = 1
 ABN_POSCHANGED = 1
 APPBAR_CALLBACK = 0x0400 + 0x1A1   # WM_USER + x
+# Windows schickt das an alle Fenster, wenn der Explorer (Taskleiste) neu startet – AppBars sind dann weg
+TASKBAR_CREATED = ctypes.windll.user32.RegisterWindowMessageW("TaskbarCreated")
 
 
 class AppBar:
@@ -108,6 +119,16 @@ class AppBar:
         if self.hwnd:
             _shell32.SHAppBarMessage(ABM_REMOVE, ctypes.byref(self._data()))
             self.hwnd = 0
+
+    def holds_space(self) -> bool:
+        """Hält Windows den Platz wirklich frei? (Der Explorer verwirft AppBars z. B. beim Hochfahren.)"""
+        if not self.hwnd or not self.height:
+            return False
+        info = _MONITORINFO()
+        info.cbSize = ctypes.sizeof(_MONITORINFO)
+        if not user32.GetMonitorInfoW(user32.MonitorFromWindow(self.hwnd, 2), ctypes.byref(info)):
+            return True          # im Zweifel nichts anfassen
+        return info.rcWork.top - info.rcMonitor.top >= self.height - 2
 
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
